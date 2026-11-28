@@ -12,6 +12,7 @@ from common.protocol import (
     ProtocolError,
     read_tcp_packet,
 )
+from server.auction_engine import AuctionEngine
 
 
 @dataclass
@@ -28,12 +29,14 @@ class ClientSession:
 class AuctionTCPServer:
     def __init__(
         self,
+        engine: AuctionEngine,
         host: str = "0.0.0.0",
         port: int = DEFAULT_TCP_PORT,
         use_tls: bool = True,
         cert_path: str = "certs/cert.pem",
         key_path: str = "certs/key.pem",
     ):
+        self.engine = engine
         self.host = host
         self.port = port
         self.use_tls = use_tls
@@ -48,7 +51,6 @@ class AuctionTCPServer:
         """TLS açıksa sertifika dosyalarını yükler, kapalıysa None döner."""
         if not self.use_tls:
             return None
-
         # Sunucu tarafı için standart TLS ayarı oluşturuyoruz
         ssl_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ssl_ctx.load_cert_chain(certfile=self.cert_path, keyfile=self.key_path)
@@ -119,12 +121,10 @@ class AuctionTCPServer:
                     )
 
                 elif packet.msg_type == MsgType.SYNC_REQ:
-                    # Faz 3'te saat senkronizasyonu (auction_engine) buraya bağlanacak
-                    print(f"[BİLGİ] SYNC_REQ alındı (Session: {packet.session_id})")
+                    await self._handle_sync(packet, current_session, writer) #Saate senkronizaysonu ???
 
                 elif packet.msg_type == MsgType.BID:
-                    # Faz 3'te adil teklif motoru (auction_engine) buraya bağlanacak
-                    print(f"[BİLGİ] BID alındı (Session: {packet.session_id})")
+                    await self._handle_bid(packet, current_session, writer) #adil teklif motoru (auction_engine) buraya bağlantısı???
 
                 else:
                     print(f"[UYARI] Beklenmeyen mesaj tipi: {packet.msg_type}")
@@ -180,6 +180,7 @@ class AuctionTCPServer:
             print(f"[OTURUM] Yeni giriş: {session.username} (ID: {session.session_id})")
 
         session.seq_num += 1
+        # Giriş / yeniden bağlanma yanıtına güncel açık artırma durumunu da ekliyoruz
         ack_packet = Packet(
             msg_type=MsgType.HELLO_ACK,
             session_id=session.session_id,
@@ -188,7 +189,55 @@ class AuctionTCPServer:
             payload={
                 "status": status,
                 "message": f"Hos geldin {session.username}",
+                "auction_state": self.engine.get_state(),
             },
         )
         await self.send_packet(writer, ack_packet)
         return session
+
+    async def _handle_sync(
+        self, packet: Packet, session: Optional[ClientSession], writer: asyncio.StreamWriter
+    ):
+        """SYNC_REQ (0x20) paketini motora iletir ve SYNC_RESP (0x21) döner."""
+        sid = session.session_id if session else packet.session_id
+        resp_payload = self.engine.handle_sync_req(sid, packet.payload or {})
+
+        seq = 0
+        if session:
+            session.seq_num += 1
+            seq = session.seq_num
+
+        resp_packet = Packet(
+            msg_type=MsgType.SYNC_RESP,
+            session_id=sid,
+            seq_num=seq,
+            payload=resp_payload,
+        )
+        await self.send_packet(writer, resp_packet)
+
+    async def _handle_bid(
+        self, packet: Packet, session: Optional[ClientSession], writer: asyncio.StreamWriter
+    ):
+        """BID (0x30) paketini adil teklif motoruna iletir ve BID_ACK (0x31) döner."""
+        if not session:
+            print("[UYARI] Giriş yapmadan (HELLO) teklif gönderildi, reddedildi.")
+            return
+
+        payload = packet.payload or {}
+        result = await self.engine.submit_bid(
+            session_id=session.session_id,
+            username=session.username,
+            item_id=int(payload.get("item_id", 1)),
+            amount=float(payload.get("amount", 0.0)),
+            tx_id=str(payload.get("tx_id", "")),
+            client_ts=float(payload.get("client_ts", 0.0)),
+        )
+
+        session.seq_num += 1
+        ack_packet = Packet(
+            msg_type=MsgType.BID_ACK,
+            session_id=session.session_id,
+            seq_num=session.seq_num,
+            payload=result,
+        )
+        await self.send_packet(writer, ack_packet)
