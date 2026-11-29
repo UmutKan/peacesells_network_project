@@ -189,9 +189,19 @@ class AuctionEngine:
 
                 for bid in self.pending_bids:
                     # Tıklama anından itibaren pencere süresi dolduysa (veya güvenlik sınırı aşıldıysa) hazır say
-                    if (now - bid.fair_ts >= self.fairness_window) or (
-                        now - bid.arrival_ts >= self.fairness_window + 0.5
-                    ):
+                    if self.fair_mode and self.pending_bids:
+                        now = time.time()
+                        window = self.get_effective_window()  # Sabit değer yerine dinamik pencere
+                        ready: List[PendingBid] = []
+                        still_waiting: List[PendingBid] = []
+
+                        for bid in self.pending_bids:
+                            if (now - bid.fair_ts >= window) or (
+                                    now - bid.arrival_ts >= window + 0.5
+                            ):
+                                ready.append(bid)
+                            else:
+                                still_waiting.append(bid)
                         ready.append(bid)
                     else:
                         still_waiting.append(bid)
@@ -210,3 +220,17 @@ class AuctionEngine:
 
             # İşlemciyi yormamak için her 20 milisaniyede bir kontrol et
             await asyncio.sleep(0.02)
+
+    def get_effective_window(self) -> float:
+        """
+        Bağlı istemcilerin en yüksek pingine (RTT) göre bekleme penceresini dinamik hesaplar.
+        Henüz kimse sync yapmadıysa varsayılan fairness_window (0.45s) değerini kullanır.
+        """
+        if not self.client_sync_stats:
+            return self.fairness_window
+
+        max_rtt = max(stat["rtt"] for stat in self.client_sync_stats.values())
+        # Tek yönlü gecikme (RTT / 2) + 100ms güvenlik payı
+        dynamic_window = (max_rtt / 2.0) + 0.10
+        # Ne çok kısa (0.10s) ne de sunucuyu kilitleyecek kadar uzun (1.0s) olsun
+        return max(0.10, min(1.0, dynamic_window))
