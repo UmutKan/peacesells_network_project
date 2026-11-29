@@ -1,0 +1,180 @@
+import asyncio
+import socket
+import time
+from typing import Optional, Set, Tuple
+
+from common.protocol import (
+    DEFAULT_UDP_PORT,
+    MsgType,
+    Packet,
+    ProtocolError,
+)
+from server.auction_engine import AuctionEngine
+from server.tcp_server import AuctionTCPServer
+
+
+class AuctionUDPProtocol(asyncio.DatagramProtocol):
+    """
+    Python asyncio'nun ham UDP paketlerini dinlemek için kullandığı sınıf.
+    Yeni bir UDP paketi geldiğinde datagram_received() otomatik olarak çağrılır.
+    """
+
+    def __init__(self, service: "AuctionUDPService"):
+        self.service = service
+        self.transport: Optional[asyncio.DatagramTransport] = None
+
+    def connection_made(self, transport: asyncio.DatagramTransport):
+        """UDP soketi açıldığında bir kez çalışır ve gönderim aracını (transport) kaydeder."""
+        self.transport = transport
+        self.service.transport = transport
+
+    def datagram_received(self, data: bytes, addr: Tuple[str, int]):
+        """Ağdan her UDP paketi geldiğinde burası tetiklenir."""
+        try:
+            packet = Packet.decode(data)
+        except ProtocolError as err:
+            # Bozuk veya bizim protokolümüze uymayan paketleri yoksay
+            print(f"[UDP HATA] {addr} -> {err}")
+            return
+
+        # Sunucunun kendi yaptığı broadcast yayını kendine geri dönebilir; görmezden gel
+        if packet.msg_type == MsgType.PRICE_TICK:
+            return
+
+        # Bu adresi bilinen istemciler listesine ekle (canlı fiyat yayını için)
+        self.service.known_clients.add(addr)
+
+        if packet.msg_type == MsgType.DISCOVER_REQ:
+            self.service.handle_discover(packet, addr)
+
+        elif packet.msg_type == MsgType.HEARTBEAT:
+            self.service.handle_heartbeat(packet, addr)
+
+    def error_received(self, exc: Exception):
+        print(f"[UDP SOKET HATASI] {exc}")
+
+
+class AuctionUDPService:
+    def __init__(
+        self,
+        engine: AuctionEngine,
+        tcp_server: AuctionTCPServer,
+        host: str = "0.0.0.0",
+        udp_port: int = DEFAULT_UDP_PORT,
+        heartbeat_timeout: float = 10.0,
+    ):
+        self.engine = engine
+        self.tcp_server = tcp_server
+        self.host = host
+        self.udp_port = udp_port
+        self.heartbeat_timeout = heartbeat_timeout
+
+        self.transport: Optional[asyncio.DatagramTransport] = None
+        # Bize UDP üzerinden ulaşan istemcilerin (IP, Port) listesi
+        self.known_clients: Set[Tuple[str, int]] = set()
+        self._tick_seq = 0
+
+    async def start(self):
+        """Ham UDP soketini Broadcast destekli olarak açar ve dinlemeye başlar."""
+        loop = asyncio.get_running_loop()
+
+        # Ham UDP soketini kendimiz oluşturup Broadcast iznini (SO_BROADCAST) açıyoruz
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        sock.bind((self.host, self.udp_port))
+
+        await loop.create_datagram_endpoint(
+            lambda: AuctionUDPProtocol(self),
+            sock=sock,
+        )
+        print(f"[UDP SERVICE] {self.host}:{self.udp_port} adresinde başlatıldı (Broadcast + Ticker)")
+
+    def handle_discover(self, packet: Packet, addr: Tuple[str, int]):
+        """DISCOVER_REQ (0x01) paketine DISCOVER_RESP (0x02) ile yanıt verir."""
+        if not self.transport:
+            return
+
+        resp = Packet(
+            msg_type=MsgType.DISCOVER_RESP,
+            session_id=packet.session_id,
+            seq_num=packet.seq_num,
+            payload={
+                "tcp_port": self.tcp_server.port,
+                "udp_port": self.udp_port,
+                "use_tls": self.tcp_server.use_tls,
+                "item_name": self.engine.item_name,
+            },
+        )
+        self.transport.sendto(resp.encode(), addr)
+        print(f"[UDP KEŞİF] {addr} adresine sunucu bilgisi gönderildi.")
+
+    def handle_heartbeat(self, packet: Packet, addr: Tuple[str, int]):
+        """UDP üzerinden gelen HEARTBEAT (0x50) paketini işler ve oturumun süresini yeniler."""
+        if not self.transport:
+            return
+
+        # Eğer bu SessionID TCP sunucusunda kayıtlıysa son görülme zamanını güncelle
+        session = self.tcp_server.sessions.get(packet.session_id)
+        if session:
+            session.last_seen = time.time()
+
+        # İstemciye "ben de hayattayım" yanıtı dön
+        ack = Packet(
+            msg_type=MsgType.HEARTBEAT,
+            session_id=packet.session_id,
+            seq_num=packet.seq_num,
+        )
+        self.transport.sendto(ack.encode(), addr)
+
+    async def run_price_ticker(self):
+        """
+        Her 1 saniyede bir güncel fiyatı ve kalan süreyi PRICE_TICK (0x40) olarak yayınlar.
+        Hem yerel ağa broadcast yapar hem de bilinen istemcilere doğrudan gönderir.
+        """
+        while True:
+            if self.transport:
+                self._tick_seq += 1
+                tick_packet = Packet(
+                    msg_type=MsgType.PRICE_TICK,
+                    session_id=0,
+                    seq_num=self._tick_seq,
+                    payload=self.engine.get_state(),
+                )
+                raw = tick_packet.encode()
+
+                # 1. Yerel ağa (LAN) UDP Broadcast yap (Wireshark'ta broadcast olarak görünür)
+                try:
+                    self.transport.sendto(raw, ("255.255.255.255", self.udp_port))
+                except OSError:
+                    # Bazı ağ yapılandırmalarında (internet yokken vb.) broadcast hata verebilir
+                    pass
+
+                # 2. Keşif yapmış bilinen istemcilere doğrudan gönder (localhost testleri için garanti)
+                for client_addr in list(self.known_clients):
+                    try:
+                        self.transport.sendto(raw, client_addr)
+                    except OSError:
+                        pass
+
+            await asyncio.sleep(1.0)
+
+    async def run_heartbeat_monitor(self):
+        """
+        Her 3 saniyede bir bağlı kullanıcıları kontrol eder.
+        Uzun süre (varsayılan 10 sn) heartbeat göndermeyen kullanıcıları çevrimdışı işaretler.
+        """
+        while True:
+            now = time.time()
+            for session in list(self.tcp_server.sessions.values()):
+                if session.is_online and (now - session.last_seen > self.heartbeat_timeout):
+                    print(
+                        f"[HEARTBEAT TIMEOUT] {session.username} (ID: {session.session_id}) "
+                        f"{self.heartbeat_timeout}s boyunca yanıt vermedi -> Çevrimdışı."
+                    )
+                    session.is_online = False
+                    if session.writer:
+                        session.writer.close()
+                        session.writer = None
+
+            await asyncio.sleep(3.0)
