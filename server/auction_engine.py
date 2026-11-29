@@ -184,24 +184,15 @@ class AuctionEngine:
         while True:
             if self.fair_mode and self.pending_bids:
                 now = time.time()
+                window = self.get_effective_window()  # Sabit değer yerine dinamik pencere
                 ready: List[PendingBid] = []
                 still_waiting: List[PendingBid] = []
 
                 for bid in self.pending_bids:
                     # Tıklama anından itibaren pencere süresi dolduysa (veya güvenlik sınırı aşıldıysa) hazır say
-                    if self.fair_mode and self.pending_bids:
-                        now = time.time()
-                        window = self.get_effective_window()  # Sabit değer yerine dinamik pencere
-                        ready: List[PendingBid] = []
-                        still_waiting: List[PendingBid] = []
-
-                        for bid in self.pending_bids:
-                            if (now - bid.fair_ts >= window) or (
-                                    now - bid.arrival_ts >= window + 0.5
-                            ):
-                                ready.append(bid)
-                            else:
-                                still_waiting.append(bid)
+                    if (now - bid.fair_ts >= window) or (
+                            now - bid.arrival_ts >= window + 0.5
+                    ):
                         ready.append(bid)
                     else:
                         still_waiting.append(bid)
