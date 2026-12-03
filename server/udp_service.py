@@ -75,6 +75,7 @@ class AuctionUDPService:
         self.known_clients: Dict[Tuple[str, int], float] = {}
         self._tick_seq = 0
 
+
     def _disable_windows_udp_connreset(self, sock: socket.socket):
         """
         Windows'ta kapalı bir istemci portuna UDP paketi gönderildiğinde oluşan
