@@ -86,7 +86,8 @@ class AuctionUDPService:
             SIO_UDP_CONNRESET = 0x9800000C
             flag = ctypes.c_int(0)  # False: ICMP Port Unreachable hatalarını yoksay
             bytes_returned = ctypes.c_ulong(0)
-            ctypes.windll.ws2_32.WSAIoctl(
+            wsa_ioctl = getattr(ctypes.windll.ws2_32, "WSAIoctl")
+            wsa_ioctl(
                 ctypes.c_size_t(sock.fileno()),
                 ctypes.c_ulong(SIO_UDP_CONNRESET),
                 ctypes.byref(flag),
