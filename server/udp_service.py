@@ -1,7 +1,9 @@
 import asyncio
+import ctypes
 import socket
+import sys
 import time
-from typing import Optional, Set, Tuple
+from typing import Dict, Optional, Tuple
 
 from common.protocol import (
     DEFAULT_UDP_PORT,
@@ -33,7 +35,6 @@ class AuctionUDPProtocol(asyncio.DatagramProtocol):
         try:
             packet = Packet.decode(data)
         except ProtocolError as err:
-            # Bozuk veya bizim protokolümüze uymayan paketleri yoksay
             print(f"[UDP HATA] {addr} -> {err}")
             return
 
@@ -41,8 +42,8 @@ class AuctionUDPProtocol(asyncio.DatagramProtocol):
         if packet.msg_type == MsgType.PRICE_TICK:
             return
 
-        # Bu adresi bilinen istemciler listesine ekle (canlı fiyat yayını için)
-        self.service.known_clients.add(addr)
+        # İstemcinin adresini ve son görülme zamanını kaydet (canlı fiyat yayını için)
+        self.service.known_clients[addr] = time.time()
 
         if packet.msg_type == MsgType.DISCOVER_REQ:
             self.service.handle_discover(packet, addr)
@@ -70,18 +71,43 @@ class AuctionUDPService:
         self.heartbeat_timeout = heartbeat_timeout
 
         self.transport: Optional[asyncio.DatagramTransport] = None
-        # Bize UDP üzerinden ulaşan istemcilerin (IP, Port) listesi
-        self.known_clients: Set[Tuple[str, int]] = set()
+        # Bize UDP üzerinden ulaşan istemciler: {(IP, Port): son_gorulme_zamani}
+        self.known_clients: Dict[Tuple[str, int], float] = {}
         self._tick_seq = 0
+
+    def _disable_windows_udp_connreset(self, sock: socket.socket):
+        """
+        Windows'ta kapalı bir istemci portuna UDP paketi gönderildiğinde oluşan
+        WinError 10054 hatasını engeller (yoksa asyncio UDP dinleyicisi kilitlenir).
+        """
+        if sys.platform != "win32":
+            return
+        try:
+            SIO_UDP_CONNRESET = 0x9800000C
+            flag = ctypes.c_int(0)  # False: ICMP Port Unreachable hatalarını yoksay
+            bytes_returned = ctypes.c_ulong(0)
+            ctypes.windll.ws2_32.WSAIoctl(
+                ctypes.c_size_t(sock.fileno()),
+                ctypes.c_ulong(SIO_UDP_CONNRESET),
+                ctypes.byref(flag),
+                ctypes.sizeof(flag),
+                None,
+                0,
+                ctypes.byref(bytes_returned),
+                None,
+                None,
+            )
+        except Exception as err:
+            print(f"[UDP UYARI] Windows CONNRESET ayarı uygulanamadı: {err}")
 
     async def start(self):
         """Ham UDP soketini Broadcast destekli olarak açar ve dinlemeye başlar."""
         loop = asyncio.get_running_loop()
 
-        # Ham UDP soketini kendimiz oluşturup Broadcast iznini (SO_BROADCAST) açıyoruz
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        self._disable_windows_udp_connreset(sock)
         sock.bind((self.host, self.udp_port))
 
         await loop.create_datagram_endpoint(
@@ -114,12 +140,10 @@ class AuctionUDPService:
         if not self.transport:
             return
 
-        # Eğer bu SessionID TCP sunucusunda kayıtlıysa son görülme zamanını güncelle
         session = self.tcp_server.sessions.get(packet.session_id)
         if session:
             session.last_seen = time.time()
 
-        # İstemciye "ben de hayattayım" yanıtı dön
         ack = Packet(
             msg_type=MsgType.HEARTBEAT,
             session_id=packet.session_id,
@@ -130,7 +154,6 @@ class AuctionUDPService:
     async def run_price_ticker(self):
         """
         Her 1 saniyede bir güncel fiyatı ve kalan süreyi PRICE_TICK (0x40) olarak yayınlar.
-        Hem yerel ağa broadcast yapar hem de bilinen istemcilere doğrudan gönderir.
         """
         while True:
             if self.transport:
@@ -143,15 +166,22 @@ class AuctionUDPService:
                 )
                 raw = tick_packet.encode()
 
-                # 1. Yerel ağa (LAN) UDP Broadcast yap (Wireshark'ta broadcast olarak görünür)
+                # 1. Yerel ağa (LAN) UDP Broadcast yap
                 try:
                     self.transport.sendto(raw, ("255.255.255.255", self.udp_port))
                 except OSError:
-                    # Bazı ağ yapılandırmalarında (internet yokken vb.) broadcast hata verebilir
                     pass
 
-                # 2. Keşif yapmış bilinen istemcilere doğrudan gönder (localhost testleri için garanti)
-                for client_addr in list(self.known_clients):
+                # 2. Aktif istemcilere doğrudan gönder; 15s'dir ses vermeyenleri listeden sil
+                now = time.time()
+                stale_clients = [
+                    addr for addr, last_seen in self.known_clients.items()
+                    if now - last_seen > 15.0
+                ]
+                for addr in stale_clients:
+                    self.known_clients.pop(addr, None)
+
+                for client_addr in list(self.known_clients.keys()):
                     try:
                         self.transport.sendto(raw, client_addr)
                     except OSError:

@@ -383,7 +383,7 @@ class AuctionClient:
         """Sunucunun her 1 saniyede bir yayınladığı PRICE_TICK paketlerini dinler."""
         loop = asyncio.get_running_loop()
         while self._running:
-            if not self.udp_sock:
+            if not self.udp_sock or not self.is_connected:
                 await asyncio.sleep(0.5)
                 continue
             try:
