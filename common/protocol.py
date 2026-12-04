@@ -32,6 +32,15 @@ class MsgType(IntEnum):
     # Ortak (UDP / TCP)
     HEARTBEAT = 0x50
 
+    AUCTIONEER_AUTH = 0x60  # İstemci -> Sunucu: Müzayedeci giriş isteği
+    AUCTIONEER_AUTH_ACK = 0x61  # Sunucu -> İstemci: Müzayedeci giriş sonucu
+    CREATE_AUCTION = 0x62  # İstemci -> Sunucu: Yeni açık artırma kuyruğa ekleme
+    CREATE_AUCTION_ACK = 0x63  # Sunucu -> İstemci: Kuyruğa ekleme sonucu
+    END_AUCTION = 0x64  # İstemci -> Sunucu: Aktif açık artırmayı erken bitir
+    END_AUCTION_ACK = 0x65  # Sunucu -> İstemci: Erken bitirme sonucu
+    REMOVE_QUEUED_AUCTION = 0x66  # İstemci -> Sunucu: Kuyruktaki açık artırmayı sil
+    REMOVE_QUEUED_AUCTION_ACK = 0x67  # Sunucu -> İstemci: Kuyruktan silme sonucu
+
 
 class Flags(IntFlag):
     NONE = 0x00

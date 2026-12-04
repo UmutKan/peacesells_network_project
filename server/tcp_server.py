@@ -22,6 +22,7 @@ class ClientSession:
     username: str
     writer: Optional[asyncio.StreamWriter] = None  # İstemciye veri yazacağımız boru (socket)
     is_online: bool = True
+    is_auctioneer: bool = False
     last_seen: float = 0.0
     seq_num: int = 0  # Sunucunun bu istemciye gönderdiği paket sayacı
 
@@ -35,6 +36,8 @@ class AuctionTCPServer:
         use_tls: bool = True,
         cert_path: str = "certs/cert.pem",
         key_path: str = "certs/key.pem",
+        auctioneer_user: str = "admin",
+        auctioneer_pass: str = "peacesells",
     ):
         self.engine = engine
         self.host = host
@@ -42,6 +45,8 @@ class AuctionTCPServer:
         self.use_tls = use_tls
         self.cert_path = cert_path
         self.key_path = key_path
+        self.auctioneer_user = auctioneer_user
+        self.auctioneer_pass = auctioneer_pass
 
         # Bağlı (veya geçici olarak kopmuş) tüm kullanıcı oturumlarını burada tutuyoruz
         self.sessions: Dict[int, ClientSession] = {}
@@ -121,10 +126,22 @@ class AuctionTCPServer:
                     )
 
                 elif packet.msg_type == MsgType.SYNC_REQ:
-                    await self._handle_sync(packet, current_session, writer) #Saate senkronizaysonu ???
+                    await self._handle_sync(packet, current_session, writer)
 
                 elif packet.msg_type == MsgType.BID:
-                    await self._handle_bid(packet, current_session, writer) #adil teklif motoru (auction_engine) buraya bağlantısı???
+                    await self._handle_bid(packet, current_session, writer)
+
+                elif packet.msg_type == MsgType.AUCTIONEER_AUTH:
+                    await self._handle_auctioneer_auth(packet, current_session, writer)
+
+                elif packet.msg_type == MsgType.CREATE_AUCTION:
+                    await self._handle_create_auction(packet, current_session, writer)
+
+                elif packet.msg_type == MsgType.END_AUCTION:
+                    await self._handle_end_auction(packet, current_session, writer)
+
+                elif packet.msg_type == MsgType.REMOVE_QUEUED_AUCTION:
+                    await self._handle_remove_queued_auction(packet, current_session, writer)
 
                 else:
                     print(f"[UYARI] Beklenmeyen mesaj tipi: {packet.msg_type}")
@@ -223,11 +240,27 @@ class AuctionTCPServer:
             print("[UYARI] Giriş yapmadan (HELLO) teklif gönderildi, reddedildi.")
             return
 
+        if session.is_auctioneer:
+            session.seq_num += 1
+            ack_packet = Packet(
+                msg_type=MsgType.BID_ACK,
+                session_id=session.session_id,
+                seq_num=session.seq_num,
+                payload={
+                    "status": "Rejected",
+                    "message": "Auctioneers cannot place bids.",
+                    "current_price": self.engine.current_price,
+                    "highest_bidder": self.engine.highest_bidder or "Yok",
+                },
+            )
+            await self.send_packet(writer, ack_packet)
+            return
+
         payload = packet.payload or {}
         result = await self.engine.submit_bid(
             session_id=session.session_id,
             username=session.username,
-            item_id=int(payload.get("item_id", 1)),
+            item_id=int(payload.get("item_id", self.engine.item_id)),
             amount=float(payload.get("amount", 0.0)),
             tx_id=str(payload.get("tx_id", "")),
             client_ts=float(payload.get("client_ts", 0.0)),
@@ -241,3 +274,165 @@ class AuctionTCPServer:
             payload=result,
         )
         await self.send_packet(writer, ack_packet)
+
+    async def _handle_auctioneer_auth(
+        self, packet: Packet, session: Optional[ClientSession], writer: asyncio.StreamWriter
+    ):
+        """AUCTIONEER_AUTH (0x60) paketini doğrular ve AUCTIONEER_AUTH_ACK (0x61) döner."""
+        payload = packet.payload or {}
+        user = str(payload.get("username", "")).strip()
+        pwd = str(payload.get("password", "")).strip()
+
+        ok = (user == self.auctioneer_user and pwd == self.auctioneer_pass)
+        if ok and session:
+            session.is_auctioneer = True
+            session.username = f"{user} (Auctioneer)"
+            print(f"[MÜZAYEDECİ] Yetkilendirildi: {session.username} (ID: {session.session_id})")
+        else:
+            print(f"[MÜZAYEDECİ] Başarısız giriş denemesi: '{user}'")
+
+        resp_packet = Packet(
+            msg_type=MsgType.AUCTIONEER_AUTH_ACK,
+            session_id=session.session_id if session else packet.session_id,
+            seq_num=packet.seq_num,
+            payload={
+                "ok": ok,
+                "message": "Auctioneer authenticated." if ok else "Invalid auctioneer credentials.",
+                "auction_state": self.engine.get_state(),
+            },
+        )
+        await self.send_packet(writer, resp_packet)
+
+    async def _handle_create_auction(
+        self, packet: Packet, session: Optional[ClientSession], writer: asyncio.StreamWriter
+    ):
+        """CREATE_AUCTION (0x62) paketini kuyruğa ekler ve CREATE_AUCTION_ACK (0x63) döner."""
+        sid = session.session_id if session else packet.session_id
+
+        if not session or not session.is_auctioneer:
+            resp_packet = Packet(
+                msg_type=MsgType.CREATE_AUCTION_ACK,
+                session_id=sid,
+                seq_num=packet.seq_num,
+                payload={
+                    "ok": False,
+                    "message": "Unauthorized: Auctioneer login required.",
+                },
+            )
+            await self.send_packet(writer, resp_packet)
+            return
+
+        payload = packet.payload or {}
+        try:
+            raw_buyout = payload.get("buyout_bid")
+            buyout_val = (
+                float(raw_buyout)
+                if raw_buyout not in (None, "", 0, "0")
+                else None
+            )
+            lot = self.engine.enqueue_auction(
+                item_name=str(payload.get("item_name", "")),
+                starting_bid=float(payload.get("starting_bid", 0)),
+                buyout_bid=buyout_val,
+                duration_sec=int(payload.get("duration_sec", 60)),
+                image_url=str(payload.get("image_url", "")).strip(),
+            )
+            resp_payload = {
+                "ok": True,
+                "message": f"Queued: {lot['item_name']}",
+                "lot": lot,
+                "auction_state": self.engine.get_state(),
+            }
+        except (ValueError, TypeError) as err:
+            resp_payload = {
+                "ok": False,
+                "message": str(err),
+            }
+
+        resp_packet = Packet(
+            msg_type=MsgType.CREATE_AUCTION_ACK,
+            session_id=sid,
+            seq_num=packet.seq_num,
+            payload=resp_payload,
+        )
+        await self.send_packet(writer, resp_packet)
+
+    async def _handle_end_auction(
+        self, packet: Packet, session: Optional[ClientSession], writer: asyncio.StreamWriter
+    ):
+        """END_AUCTION (0x64) paketini işler ve END_AUCTION_ACK (0x65) döner."""
+        sid = session.session_id if session else packet.session_id
+        if not session or not session.is_auctioneer:
+            resp_packet = Packet(
+                msg_type=MsgType.END_AUCTION_ACK,
+                session_id=sid,
+                seq_num=packet.seq_num,
+                payload={
+                    "ok": False,
+                    "message": "Unauthorized: Auctioneer login required.",
+                },
+            )
+            await self.send_packet(writer, resp_packet)
+            return
+
+        try:
+            finished = self.engine.end_active_auction_now()
+            resp_payload = {
+                "ok": True,
+                "message": f"Ended: {finished['item_name']}",
+                "auction_state": self.engine.get_state(),
+            }
+        except ValueError as err:
+            resp_payload = {
+                "ok": False,
+                "message": str(err),
+            }
+
+        resp_packet = Packet(
+            msg_type=MsgType.END_AUCTION_ACK,
+            session_id=sid,
+            seq_num=packet.seq_num,
+            payload=resp_payload,
+        )
+        await self.send_packet(writer, resp_packet)
+
+    async def _handle_remove_queued_auction(
+        self, packet: Packet, session: Optional[ClientSession], writer: asyncio.StreamWriter
+    ):
+        """REMOVE_QUEUED_AUCTION (0x66) paketini işler ve REMOVE_QUEUED_AUCTION_ACK (0x67) döner."""
+        sid = session.session_id if session else packet.session_id
+        if not session or not session.is_auctioneer:
+            resp_packet = Packet(
+                msg_type=MsgType.REMOVE_QUEUED_AUCTION_ACK,
+                session_id=sid,
+                seq_num=packet.seq_num,
+                payload={
+                    "ok": False,
+                    "message": "Unauthorized: Auctioneer login required.",
+                },
+            )
+            await self.send_packet(writer, resp_packet)
+            return
+
+        payload = packet.payload or {}
+        try:
+            item_id = int(payload.get("item_id", 0))
+            removed = self.engine.remove_queued_auction(item_id)
+            resp_payload = {
+                "ok": True,
+                "message": f"Removed from queue: {removed['item_name']}",
+                "auction_state": self.engine.get_state(),
+            }
+        except (ValueError, TypeError) as err:
+            resp_payload = {
+                "ok": False,
+                "message": str(err),
+            }
+
+        resp_packet = Packet(
+            msg_type=MsgType.REMOVE_QUEUED_AUCTION_ACK,
+            session_id=sid,
+            seq_num=packet.seq_num,
+            payload=resp_payload,
+        )
+        await self.send_packet(writer, resp_packet)

@@ -1,229 +1,1366 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PeaceSells | Canlı Açık Artırma</title>
+  <title>PeaceSells Live Auction System</title>
   <style>
     :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --border: #334155;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
+      --bg: #1c090c;
+      --surface: #260d11;
+      --surface-alt: #321117;
+      --border: #471921;
+      --border-strong: #692531;
+      --text: #f6f3ee;
+      --muted: #c4aeb2;
+      --accent: #eab308;
+      --accent-hover: #facc15;
       --green: #22c55e;
       --red: #ef4444;
-      --amber: #f59e0b;
+      --amber: #f97316;
     }
-    * { box-sizing: border-box; font-family: "Segoe UI", system-ui, sans-serif; }
+
+    * {
+      box-sizing: border-box;
+      border-radius: 0 !important;
+      font-family: "Times New Roman", Times, serif;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
     body {
-      margin: 0; padding: 24px;
-      background: var(--bg); color: var(--text);
-      display: flex; justify-content: center;
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      align-items: stretch;
+      min-height: 100vh;
     }
-    .container { width: 100%; max-width: 820px; display: flex; flex-direction: column; gap: 16px; }
-    .card {
-      background: var(--card); border: 1px solid var(--border);
-      border-radius: 12px; padding: 18px 20px;
-    }
-    .header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-    h1 { margin: 0; font-size: 1.35rem; letter-spacing: 0.3px; }
-    .badge {
-      padding: 6px 12px; border-radius: 999px; font-size: 0.85rem; font-weight: 600;
-      background: #334155; color: var(--muted);
-    }
-    .badge.online { background: rgba(34, 197, 94, 0.18); color: var(--green); }
-    .badge.offline { background: rgba(239, 68, 68, 0.18); color: var(--red); }
 
-    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .shell {
+      width: 100%;
+      max-width: 1260px;
+      min-height: calc(100vh - 32px);
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top Header: Borderless Big Title (Left) + Mode Switch & Login Box (Right) */
+    .topbar {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 20px;
+      align-items: center;
+      padding: 18px 24px;
+      border-bottom: 1px solid var(--border-strong);
+      background: var(--surface-alt);
+    }
+
+    @media (max-width: 860px) {
+      .topbar {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .title-box {
+      border: none;
+      background: transparent;
+      padding: 4px 0;
+      display: flex;
+      align-items: center;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 2.25rem;
+      line-height: 1.1;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--text);
+    }
+
+    .topbar-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    @media (max-width: 860px) {
+      .topbar-right {
+        align-items: stretch;
+      }
+    }
+
+    .topbar-nav-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .tab-bar {
+      display: inline-flex;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+    }
+
+    .tab-btn {
+      background: var(--bg);
+      color: var(--muted);
+      border: none;
+      border-right: 1px solid var(--border-strong);
+      padding: 7px 14px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+
+    .tab-btn:last-child {
+      border-right: none;
+    }
+
+    .tab-btn:hover {
+      background: var(--surface-alt);
+      color: var(--text);
+    }
+
+    .tab-btn.active {
+      background: var(--accent);
+      color: #1c090c;
+    }
+
+    .top-auth-box {
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      padding: 10px 12px;
+      width: 100%;
+      max-width: 540px;
+    }
+
+    .top-auth-box .feedback {
+      margin-top: 6px;
+      min-height: 16px;
+    }
+
+    .status-tag {
+      padding: 6px 10px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      color: var(--muted);
+    }
+
+    .status-tag.online {
+      border-color: var(--green);
+      color: var(--green);
+      background: rgba(34, 197, 94, 0.10);
+    }
+
+    .status-tag.reconnecting {
+      border-color: var(--amber);
+      color: var(--amber);
+      background: rgba(249, 115, 22, 0.12);
+    }
+
+    /* Main Workspace */
+    .main-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 24px;
+    }
+
+    .tab-panel {
+      display: none;
+      flex: 1;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .tab-panel.active {
+      display: flex;
+    }
+
+    /* Post-Auction Winner / No-Bids Outcome Banner (Above Active Lot) */
+    .result-banner {
+      display: none;
+      padding: 12px 16px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      font-size: 0.95rem;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+
+    .result-banner.won {
+      display: block;
+      border-color: var(--green);
+      color: var(--green);
+      background: rgba(34, 197, 94, 0.10);
+    }
+
+    .result-banner.nobids {
+      display: block;
+      border-color: var(--amber);
+      color: var(--amber);
+      background: rgba(249, 115, 22, 0.12);
+    }
+
+    /* Bidder Floor Split: Borderless Active Lot & Details (Left/Center) + Submit Bid (Right) */
+    .bidder-stage {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1.85fr 1fr;
+      gap: 24px;
+      align-items: stretch;
+    }
+
+    @media (max-width: 860px) {
+      .bidder-stage {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .lot-panel {
+      border: none;
+      background: transparent;
+      padding: 8px 4px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .bid-panel,
+    .create-panel,
+    .table-panel {
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .section-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .section-header .section-label {
+      margin-bottom: 0;
+    }
+
+    /* Upper Empty Space Occupied by Item Image; Item Name Positioned Lower */
+    /* Full-Zone Centered Image Stage */
+    .lot-image-stage {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      min-height: 260px;
+      margin: 4px 0 14px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .lot-image {
+      display: none;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+    }
+
+    .lot-title-wrap {
+      padding: 0 0 12px;
+    }
+
+    .lot-title {
+      font-size: 2.15rem;
+      font-weight: 700;
+      line-height: 1.2;
+      color: var(--text);
+    }
+
+    /* Borderless Details Below Item Name */
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      background: transparent;
+      border: none;
+    }
+
+    @media (max-width: 640px) {
+      .metric-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .metric-cell {
+      background: transparent;
+      border: none;
+      padding: 8px 0;
+    }
+
+    .metric-key {
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .metric-val {
+      font-size: 1.45rem;
+      font-weight: 700;
+      margin-top: 6px;
+      font-variant-numeric: tabular-nums;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .metric-val.price {
+      color: var(--green);
+    }
+
+    .metric-val.buyout {
+      color: var(--accent);
+    }
+
+    .metric-val.timer {
+      color: var(--amber);
+    }
+
+    /* Right-Side Submit Bid Card */
+    .bid-panel {
+      justify-content: center;
+      background: var(--surface-alt);
+    }
+
+    .bid-form-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 6px;
+    }
+
+    .bid-form-stack button {
+      width: 100%;
+      padding: 14px 18px;
+      font-size: 1rem;
+    }
+
+    /* Form Controls */
+    .control-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .auction-form-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .auction-form-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .image-input-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    @media (max-width: 640px) {
+      .auction-form-row,
+      .image-input-row {
+        grid-template-columns: 1fr;
+      }
+    }
+
     input {
-      background: #0f172a; border: 1px solid var(--border); color: var(--text);
-      padding: 10px 12px; border-radius: 8px; font-size: 0.95rem; flex: 1; min-width: 140px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      padding: 10px 12px;
+      font-size: 0.98rem;
+      flex: 1;
+      min-width: 110px;
+      width: 100%;
+      outline: none;
+      transition: border-color 0.15s ease;
     }
+
+    input[type="file"] {
+      padding: 7px 10px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    input:focus {
+      border-color: var(--accent);
+    }
+
+    input::placeholder {
+      color: #8c6b71;
+    }
+
     button {
-      background: var(--accent); color: #0f172a; border: none; font-weight: 700;
-      padding: 10px 16px; border-radius: 8px; cursor: pointer; font-size: 0.95rem;
+      background: var(--accent);
+      color: #1c090c;
+      border: 1px solid var(--accent);
+      font-weight: 700;
+      padding: 10px 16px;
+      font-size: 0.85rem;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
     }
-    button:hover { opacity: 0.9; }
-    button.secondary { background: #334155; color: var(--text); }
-    button.danger { background: var(--red); color: #fff; }
 
-    .auction-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-    .stat-box { background: #0f172a; border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
-    .stat-label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
-    .stat-value { font-size: 1.45rem; font-weight: 700; margin-top: 6px; }
-    .price { color: var(--green); }
-    .timer { color: var(--amber); }
-
-    .net-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
-    .net-item { font-size: 0.88rem; color: var(--muted); }
-    .net-item strong { color: var(--text); display: block; font-size: 1rem; margin-top: 2px; }
-
-    .logs {
-      background: #020617; border: 1px solid var(--border); border-radius: 8px;
-      padding: 12px; height: 210px; overflow-y: auto;
-      font-family: Consolas, monospace; font-size: 0.83rem; line-height: 1.5; color: #cbd5e1;
+    button:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
     }
-    .logs div { border-bottom: 1px solid rgba(51, 65, 85, 0.4); padding: 2px 0; }
+
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    button.danger {
+      background: transparent;
+      color: var(--red);
+      border: 1px solid var(--red);
+    }
+
+    button.danger:hover:not(:disabled) {
+      background: var(--red);
+      color: #fff;
+    }
+
+    button.compact {
+      padding: 5px 10px;
+      font-size: 0.75rem;
+    }
+
+    /* Auctioneer Grids */
+    .auc-top-grid {
+      display: grid;
+      grid-template-columns: 1.55fr 1fr;
+      gap: 20px;
+      align-items: stretch;
+    }
+
+    .auc-bottom-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+      flex: 1;
+    }
+
+    @media (max-width: 860px) {
+      .auc-top-grid,
+      .auc-bottom-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .locked-notice {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px dashed var(--border-strong);
+      background: var(--bg);
+      padding: 24px;
+      color: var(--muted);
+      font-size: 1rem;
+    }
+
+    /* Queue & History Tables */
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      font-size: 0.88rem;
+    }
+
+    .data-table th,
+    .data-table td {
+      text-align: left;
+      padding: 9px 11px;
+      border-bottom: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .data-table th:last-child,
+    .data-table td:last-child {
+      border-right: none;
+    }
+
+    .data-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .data-table th {
+      background: var(--surface-alt);
+      color: var(--muted);
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+    }
+
+    .data-table .downtime-row td {
+      background: rgba(249, 115, 22, 0.12);
+      color: var(--amber);
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      padding: 6px 11px;
+    }
+
+    .empty-state {
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      padding: 14px;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    /* Inline Input Feedback Messages */
+    .feedback {
+      margin-top: 8px;
+      font-size: 0.85rem;
+      min-height: 18px;
+      color: var(--muted);
+    }
+
+    .feedback.ok {
+      color: var(--green);
+    }
+
+    .feedback.warn {
+      color: var(--amber);
+    }
+
+    .feedback.err {
+      color: var(--red);
+    }
+
+    /* Borderless Bottom Technical Details Area */
+    .tech-details {
+      border: none;
+      background: var(--surface-alt);
+      padding: 6px 0;
+    }
+
+    .tech-header {
+      padding: 8px 24px 2px;
+      border: none;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .footer-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border: none;
+      font-size: 0.82rem;
+    }
+
+    @media (max-width: 640px) {
+      .footer-strip {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .strip-cell {
+      padding: 10px 24px 12px;
+      border: none;
+      color: var(--muted);
+    }
+
+    .strip-cell strong {
+      display: block;
+      color: var(--text);
+      font-size: 0.98rem;
+      margin-top: 3px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .strip-cell.queued strong {
+      color: var(--amber);
+    }
   </style>
 </head>
 <body>
-  <div class="container">
-    <!-- Başlık ve Bağlantı Durumu -->
-    <div class="card header">
-      <h1>PeaceSells — Adil Açık Artırma</h1>
-      <span id="connBadge" class="badge">Bağlı Değil</span>
-    </div>
-
-    <!-- Giriş / Sunucu Keşfi -->
-    <div class="card">
-      <div class="row">
-        <input id="usernameInput" type="text" placeholder="Kullanıcı adınız (ör. umut)" />
-        <input id="hostInput" type="text" placeholder="Sunucu IP (boş = UDP Otomatik Keşif)" />
-        <button onclick="connectClient()">Sunucu Bul & Bağlan</button>
-        <button class="danger" onclick="disconnectClient()">Çıkış</button>
+  <div class="shell">
+    <!-- Top Bar: Borderless Title (Top Left) + Switch & Login Box (Top Right) -->
+    <div class="topbar">
+      <div class="title-box">
+        <h1>PeaceSells Live Auction</h1>
       </div>
-    </div>
 
-    <!-- Canlı Açık Artırma Durumu (UDP PRICE_TICK) -->
-    <div class="card">
-      <div style="margin-bottom: 12px; font-size: 1.1rem; font-weight: 600;" id="itemName">Ürün: Bekleniyor...</div>
-      <div class="auction-grid">
-        <div class="stat-box">
-          <div class="stat-label">Güncel Fiyat</div>
-          <div class="stat-value price" id="currentPrice">- TL</div>
+      <div class="topbar-right">
+        <div class="topbar-nav-row">
+          <span id="connBadge" class="status-tag">Offline</span>
+          <div class="tab-bar">
+            <button id="tabBtnBidder" class="tab-btn active" onclick="switchTab('bidder')">Bidder</button>
+            <button id="tabBtnAuctioneer" class="tab-btn" onclick="switchTab('auctioneer')">Admin</button>
+          </div>
         </div>
-        <div class="stat-box">
-          <div class="stat-label">En Yüksek Teklif</div>
-          <div class="stat-value" id="highestBidder">-</div>
+
+        <!-- Top-Right Bidder Login Box -->
+        <div id="topBidderAuth" class="top-auth-box">
+          <div class="control-row">
+            <label class="sr-only" for="usernameInput">Bidder username</label>
+            <input
+              id="usernameInput"
+              type="text"
+              aria-label="Bidder username"
+              placeholder="Enter bidder username"
+              onkeydown="if (event.key === 'Enter') connectClient();"
+            />
+            <button onclick="connectClient()">Connect</button>
+            <button class="danger" onclick="disconnectClient()">Disconnect</button>
+          </div>
+          <div id="connectFeedback" class="feedback"></div>
         </div>
-        <div class="stat-box">
-          <div class="stat-label">Kalan Süre</div>
-          <div class="stat-value timer" id="remainingSec">- sn</div>
+
+        <!-- Top-Right Admin Login Box -->
+        <div id="topAuctioneerAuth" class="top-auth-box" style="display: none;">
+          <div id="auctioneerLoginSection">
+            <div class="control-row">
+              <label class="sr-only" for="aucUserInput">Auctioneer username</label>
+              <input
+                id="aucUserInput"
+                type="text"
+                aria-label="Auctioneer username"
+                placeholder="Admin user"
+                onkeydown="if (event.key === 'Enter') loginAuctioneer();"
+              />
+              <label class="sr-only" for="aucPassInput">Auctioneer password</label>
+              <input
+                id="aucPassInput"
+                type="password"
+                aria-label="Auctioneer password"
+                placeholder="Password"
+                onkeydown="if (event.key === 'Enter') loginAuctioneer();"
+              />
+              <button onclick="loginAuctioneer()">Login</button>
+            </div>
+            <div id="aucLoginFeedback" class="feedback"></div>
+          </div>
+
+          <div id="auctioneerLoggedInBar" class="control-row" style="display: none; justify-content: space-between;">
+            <span class="section-label" style="margin: 0; color: var(--green);">Authenticated as Admin</span>
+            <button class="danger compact" onclick="disconnectClient()">Logout</button>
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- Teklif Verme Alanı -->
-    <div class="card">
-      <div class="row">
-        <input id="bidAmount" type="number" step="10" placeholder="Teklif tutarı (TL)" />
-        <button class="secondary" onclick="quickBid(10)">+10 TL</button>
-        <button class="secondary" onclick="quickBid(50)">+50 TL</button>
-        <button class="secondary" onclick="quickBid(100)">+100 TL</button>
-        <button onclick="sendBid()">Teklif Ver</button>
+    <!-- Main Content Area -->
+    <div class="main-area">
+      <!-- ==================== TAB 1: BIDDER VIEW ==================== -->
+      <div id="panelBidder" class="tab-panel active">
+        <!-- Auction Ended Banner (Above Active Lot) -->
+        <div id="bidderLastResult" class="result-banner"></div>
+
+        <div class="bidder-stage">
+          <!-- Left / Center-Left: Image Above + Item Name Lower + Price & Time Details Below -->
+          <div class="lot-panel">
+            <div class="section-header">
+              <span class="section-label">Active Lot</span>
+              <span id="bidderStateBadge" class="status-tag">IDLE</span>
+            </div>
+
+            <div class="lot-image-stage">
+              <img
+                id="itemImage"
+                class="lot-image"
+                src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+                alt="Active auction item"
+              />
+            </div>
+
+            <div class="lot-title-wrap">
+              <div class="lot-title" id="itemName">Waiting for server broadcast...</div>
+            </div>
+
+            <div class="metric-grid">
+              <div class="metric-cell">
+                <div class="metric-key">Current Bid</div>
+                <div class="metric-val price" id="currentPrice">-- TL</div>
+              </div>
+              <div class="metric-cell">
+                <div class="metric-key">Buyout Bid</div>
+                <div class="metric-val buyout" id="buyoutPrice">--</div>
+              </div>
+              <div class="metric-cell">
+                <div class="metric-key">Highest Bidder</div>
+                <div class="metric-val" id="highestBidder">--</div>
+              </div>
+              <div class="metric-cell">
+                <div class="metric-key">Time Remaining</div>
+                <div class="metric-val timer" id="remainingSec">-- s</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Submit Bid Box -->
+          <div class="bid-panel">
+            <div class="section-label">Submit Bid</div>
+            <div class="bid-form-stack">
+              <label class="sr-only" for="bidAmount">Bid amount in TL</label>
+              <input
+                id="bidAmount"
+                type="number"
+                step="10"
+                aria-label="Bid amount in TL"
+                placeholder="Amount (TL)"
+                onkeydown="if (event.key === 'Enter') sendBid();"
+              />
+              <button onclick="sendBid()">Place Bid</button>
+            </div>
+            <div id="bidFeedback" class="feedback"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== TAB 2: AUCTIONEER VIEW ==================== -->
+      <div id="panelAuctioneer" class="tab-panel">
+        <div id="auctioneerLockedNotice" class="locked-notice">
+          Enter admin credentials in the top-right box to unlock the Auctioneer Desk.
+        </div>
+
+        <div id="auctioneerWorkspace" style="display: none; flex-direction: column; gap: 16px; flex: 1;">
+          <!-- Auction Ended Banner (Above Active Lot) -->
+          <div id="aucLastResult" class="result-banner"></div>
+
+          <div class="auc-top-grid">
+            <!-- Left: Borderless Read-Only Real-Time Monitor -->
+            <div class="lot-panel">
+              <div class="section-header">
+                <span class="section-label">Live Monitor // Read-Only</span>
+                <div class="header-actions">
+                  <button id="endAuctionBtn" class="danger compact" onclick="endCurrentAuction()" disabled>End Auction Now</button>
+                  <span id="aucStateBadge" class="status-tag">IDLE</span>
+                </div>
+              </div>
+
+              <div class="lot-image-stage">
+                <img
+                  id="aucItemImage"
+                  class="lot-image"
+                  src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+                  alt="Monitored auction item"
+                />
+              </div>
+
+              <div class="lot-title-wrap">
+                <div class="lot-title" id="aucItemName">Waiting for server broadcast...</div>
+              </div>
+
+              <div class="metric-grid">
+                <div class="metric-cell">
+                  <div class="metric-key">Current Bid</div>
+                  <div class="metric-val price" id="aucCurrentPrice">-- TL</div>
+                </div>
+                <div class="metric-cell">
+                  <div class="metric-key">Buyout Bid</div>
+                  <div class="metric-val buyout" id="aucBuyoutPrice">--</div>
+                </div>
+                <div class="metric-cell">
+                  <div class="metric-key">Highest Bidder</div>
+                  <div class="metric-val" id="aucHighestBidder">--</div>
+                </div>
+                <div class="metric-cell">
+                  <div class="metric-key">Time Remaining</div>
+                  <div class="metric-val timer" id="aucRemainingSec">-- s</div>
+                </div>
+              </div>
+              <div id="aucManageFeedback" class="feedback"></div>
+            </div>
+
+            <!-- Right: Create & Queue Auction -->
+            <div class="create-panel">
+              <div class="section-label">Create &amp; Queue Auction</div>
+              <div class="auction-form-stack">
+                <label class="sr-only" for="newItemName">Auction item name</label>
+                <input
+                  id="newItemName"
+                  type="text"
+                  aria-label="Auction item name"
+                  placeholder="Item name"
+                  onkeydown="if (event.key === 'Enter') createAuction();"
+                />
+                <div class="auction-form-row">
+                  <label class="sr-only" for="newStartBid">Starting bid in TL</label>
+                  <input
+                    id="newStartBid"
+                    type="number"
+                    step="10"
+                    aria-label="Starting bid in TL"
+                    placeholder="Start (TL)"
+                    onkeydown="if (event.key === 'Enter') createAuction();"
+                  />
+                  <label class="sr-only" for="newBuyoutBid">Buyout bid in TL</label>
+                  <input
+                    id="newBuyoutBid"
+                    type="number"
+                    step="10"
+                    aria-label="Buyout bid in TL"
+                    placeholder="Buyout"
+                    onkeydown="if (event.key === 'Enter') createAuction();"
+                  />
+                  <label class="sr-only" for="newDuration">Duration in seconds</label>
+                  <input
+                    id="newDuration"
+                    type="number"
+                    step="5"
+                    value="60"
+                    aria-label="Duration in seconds"
+                    placeholder="Sec"
+                    onkeydown="if (event.key === 'Enter') createAuction();"
+                  />
+                </div>
+                <div class="image-input-row">
+                  <label class="sr-only" for="newItemImageFile">Upload item image</label>
+                  <input
+                    id="newItemImageFile"
+                    type="file"
+                    accept="image/*"
+                    aria-label="Upload item image"
+                  />
+                  <label class="sr-only" for="newItemImageUrl">Or paste image URL</label>
+                  <input
+                    id="newItemImageUrl"
+                    type="text"
+                    aria-label="Or paste image URL"
+                    placeholder="Image URL (optional)"
+                    onkeydown="if (event.key === 'Enter') createAuction();"
+                  />
+                </div>
+                <button onclick="createAuction()">Add To Queue</button>
+              </div>
+              <div id="aucCreateFeedback" class="feedback"></div>
+            </div>
+          </div>
+
+          <div class="auc-bottom-grid">
+            <!-- Queued Auctions -->
+            <div class="table-panel">
+              <div class="section-label">Queued Lots (10s Downtime Between Auctions)</div>
+              <div id="queueContainer" class="empty-state">Queue is empty.</div>
+            </div>
+
+            <!-- Completed History -->
+            <div class="table-panel">
+              <div class="section-label">Completed Lots</div>
+              <div id="historyContainer" class="empty-state">No completed auctions yet.</div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
-    <!-- Ağ Telemetri Paneli (Bilgisayar Ağları Sunum Bilgileri) -->
-    <div class="card">
-      <div class="net-bar">
-        <div class="net-item">Session ID <strong id="sessionId">-</strong></div>
-        <div class="net-item">Ping (RTT) <strong id="rttMs">0 ms</strong></div>
-        <div class="net-item">Saat Farkı (Offset) <strong id="offsetMs">0 ms</strong></div>
-        <div class="net-item">Çevrimdışı Kuyruk <strong id="queueCount">0</strong></div>
+    <!-- Borderless Bottom Technical Details Area -->
+    <div class="tech-details">
+      <div class="tech-header">Technical Details</div>
+      <div class="footer-strip">
+        <div class="strip-cell">Session ID <strong id="sessionId">--</strong></div>
+        <div class="strip-cell">Latency <strong id="rttMs">0.0 ms</strong></div>
+        <div class="strip-cell">Clock Offset <strong id="offsetMs">0.0 ms</strong></div>
+        <div class="strip-cell" id="queueCell">Offline Queue <strong id="queueCount">0</strong></div>
       </div>
-    </div>
-
-    <!-- Canlı Ağ Logları -->
-    <div class="card">
-      <div class="stat-label" style="margin-bottom: 8px;">Canlı Protokol Logları</div>
-      <div id="logBox" class="logs">Henüz bağlantı başlatılmadı.</div>
     </div>
   </div>
 
   <script>
-    let lastPrice = 100;
-    let lastLogCount = 0;
+    let isAuctioneerSession = false;
+    const feedbackTimers = {};
 
-    async function connectClient() {
-      const username = document.getElementById("usernameInput").value.trim();
-      const host = document.getElementById("hostInput").value.trim();
-      if (!username) {
-        alert("Lütfen bir kullanıcı adı girin.");
-        return;
+    let sessionToken = sessionStorage.getItem("ps_session_token");
+    if (!sessionToken) {
+      sessionToken = crypto.randomUUID
+        ? crypto.randomUUID()
+        : Math.random().toString(36).slice(2) + Date.now().toString(36);
+      sessionStorage.setItem("ps_session_token", sessionToken);
+    }
+
+    function apiFetch(url, options = {}) {
+      const headers = Object.assign(
+        { "X-Session-Token": sessionToken },
+        options.headers || {}
+      );
+      return fetch(url, Object.assign({}, options, { headers }));
+    }
+
+    function setFeedback(elId, message, type = "") {
+      const bar = document.getElementById(elId);
+      bar.textContent = message;
+      bar.className = "feedback" + (type ? " " + type : "");
+      if (feedbackTimers[elId]) clearTimeout(feedbackTimers[elId]);
+      if (message) {
+        feedbackTimers[elId] = setTimeout(() => {
+          bar.textContent = "";
+          bar.className = "feedback";
+        }, 4000);
       }
-      await fetch("/api/connect", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, host })
+    }
+
+    function readFileAsDataURL(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error("Could not read image file."));
+        reader.readAsDataURL(file);
       });
     }
 
-    async function disconnectClient() {
-      await fetch("/api/disconnect", { method: "POST" });
+    function switchTab(tab) {
+      const isBidder = tab === "bidder";
+      document.getElementById("tabBtnBidder").classList.toggle("active", isBidder);
+      document.getElementById("tabBtnAuctioneer").classList.toggle("active", !isBidder);
+      document.getElementById("panelBidder").classList.toggle("active", isBidder);
+      document.getElementById("panelAuctioneer").classList.toggle("active", !isBidder);
+      document.getElementById("topBidderAuth").style.display = isBidder ? "block" : "none";
+      document.getElementById("topAuctioneerAuth").style.display = isBidder ? "none" : "block";
     }
 
-    async function sendBid(customAmount = null) {
-      const input = document.getElementById("bidAmount");
-      const amount = customAmount !== null ? customAmount : parseFloat(input.value);
-      if (!amount || amount <= 0) {
-        alert("Geçerli bir teklif tutarı girin.");
+    async function connectClient() {
+      const username = document.getElementById("usernameInput").value.trim();
+      if (!username) {
+        setFeedback("connectFeedback", "Enter a username before connecting.", "err");
         return;
       }
-      const res = await fetch("/api/bid", {
+      setFeedback("connectFeedback", "Discovering server on local network...", "");
+      const res = await apiFetch("/api/connect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username })
+      });
+      if (res.ok) {
+        setFeedback("connectFeedback", "", "");
+        await pollState();
+      } else {
+        const errorBody = await res.json();
+        setFeedback("connectFeedback", errorBody.error || "Connection failed.", "err");
+      }
+    }
+
+    async function disconnectClient() {
+      await apiFetch("/api/disconnect", { method: "POST" });
+      await pollState();
+      setFeedback("connectFeedback", "Disconnected.", "");
+      setFeedback("aucLoginFeedback", "Logged out.", "");
+    }
+
+    async function loginAuctioneer() {
+      const username = document.getElementById("aucUserInput").value.trim();
+      const password = document.getElementById("aucPassInput").value;
+      if (!username || !password) {
+        setFeedback("aucLoginFeedback", "Enter auctioneer username and password.", "err");
+        return;
+      }
+      setFeedback("aucLoginFeedback", "Discovering server & authenticating...", "");
+      const res = await apiFetch("/api/auctioneer/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password })
+      });
+      const payload = await res.json();
+      if (res.ok && payload.ok) {
+        document.getElementById("aucPassInput").value = "";
+        setFeedback("aucLoginFeedback", "", "");
+        await pollState();
+        setFeedback("aucCreateFeedback", "Authenticated as Auctioneer.", "ok");
+      } else {
+        setFeedback("aucLoginFeedback", payload.message || payload.error || "Invalid credentials.", "err");
+      }
+    }
+
+    async function createAuction() {
+      const itemName = document.getElementById("newItemName").value.trim();
+      const startingBid = parseFloat(document.getElementById("newStartBid").value);
+      const buyoutRaw = document.getElementById("newBuyoutBid").value.trim();
+      const buyoutBid = buyoutRaw ? parseFloat(buyoutRaw) : null;
+      const durationSec = parseInt(document.getElementById("newDuration").value, 10);
+      const fileInput = document.getElementById("newItemImageFile");
+      const urlInput = document.getElementById("newItemImageUrl");
+
+      if (!itemName || !startingBid || startingBid <= 0 || !durationSec || durationSec < 5) {
+        setFeedback("aucCreateFeedback", "Enter item name, valid starting bid, and duration (>= 5s).", "err");
+        return;
+      }
+      if (buyoutBid !== null && buyoutBid <= startingBid) {
+        setFeedback("aucCreateFeedback", "Buyout bid must be greater than starting bid.", "err");
+        return;
+      }
+
+      let imageUrl = urlInput.value.trim();
+      if (fileInput.files && fileInput.files[0]) {
+        try {
+          setFeedback("aucCreateFeedback", "Uploading item image...", "");
+          const dataUrl = await readFileAsDataURL(fileInput.files[0]);
+          const uploadRes = await apiFetch("/api/auctioneer/upload", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ data_url: dataUrl })
+          });
+          const uploadPayload = await uploadRes.json();
+          if (!uploadRes.ok || !uploadPayload.ok) {
+            setFeedback("aucCreateFeedback", uploadPayload.error || "Image upload failed.", "err");
+            return;
+          }
+          imageUrl = uploadPayload.url;
+        } catch (err) {
+          setFeedback("aucCreateFeedback", err.message || "Image upload failed.", "err");
+          return;
+        }
+      }
+
+      const res = await apiFetch("/api/auctioneer/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          item_name: itemName,
+          starting_bid: startingBid,
+          buyout_bid: buyoutBid,
+          duration_sec: durationSec,
+          image_url: imageUrl
+        })
+      });
+      const payload = await res.json();
+      if (res.ok && payload.ok) {
+        document.getElementById("newItemName").value = "";
+        document.getElementById("newStartBid").value = "";
+        document.getElementById("newBuyoutBid").value = "";
+        fileInput.value = "";
+        urlInput.value = "";
+        await pollState();
+        setFeedback("aucCreateFeedback", payload.message || "Auction added to queue.", "ok");
+      } else {
+        setFeedback("aucCreateFeedback", payload.message || payload.error || "Could not queue auction.", "err");
+      }
+    }
+
+    async function endCurrentAuction() {
+      const res = await apiFetch("/api/auctioneer/end", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({})
+      });
+      const payload = await res.json();
+      if (res.ok && payload.ok) {
+        await pollState();
+        setFeedback("aucManageFeedback", payload.message || "Active auction ended.", "warn");
+      } else {
+        setFeedback("aucManageFeedback", payload.message || payload.error || "Could not end auction.", "err");
+      }
+    }
+
+    async function removeQueuedLot(itemId) {
+      const res = await apiFetch("/api/auctioneer/remove", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ item_id: itemId })
+      });
+      const payload = await res.json();
+      if (res.ok && payload.ok) {
+        await pollState();
+        setFeedback("aucManageFeedback", payload.message || "Queued auction removed.", "ok");
+      } else {
+        setFeedback("aucManageFeedback", payload.message || payload.error || "Could not remove queued auction.", "err");
+      }
+    }
+
+    async function sendBid() {
+      if (isAuctioneerSession) {
+        setFeedback("bidFeedback", "Auctioneer sessions cannot place bids.", "err");
+        return;
+      }
+      const input = document.getElementById("bidAmount");
+      const amount = parseFloat(input.value);
+      if (!amount || amount <= 0) {
+        setFeedback("bidFeedback", "Enter a valid bid amount.", "err");
+        return;
+      }
+      const res = await apiFetch("/api/bid", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ amount })
       });
       if (res.ok) {
         input.value = "";
+        setFeedback("bidFeedback", `Bid submitted: ${amount} TL`, "ok");
       } else {
-        const err = await res.json();
-        alert(err.error || "Teklif gönderilemedi");
+        const errorBody = await res.json();
+        setFeedback("bidFeedback", errorBody.error || "Could not submit bid.", "err");
       }
     }
 
-    function quickBid(delta) {
-      sendBid(lastPrice + delta);
+    function updateLastResultBanners(lastCompleted) {
+      const banners = [
+        document.getElementById("bidderLastResult"),
+        document.getElementById("aucLastResult")
+      ];
+
+      if (!lastCompleted) {
+        banners.forEach((el) => {
+          el.className = "result-banner";
+          el.textContent = "";
+        });
+        return;
+      }
+
+      const hasWinner = lastCompleted.winner && lastCompleted.winner !== "Yok" && lastCompleted.winner !== "None";
+      const bannerClass = hasWinner ? "result-banner won" : "result-banner nobids";
+      const message = hasWinner
+        ? `LAST AUCTION ENDED // "${lastCompleted.item_name}" won by ${lastCompleted.winner} for ${lastCompleted.final_price} TL (${lastCompleted.reason}).`
+        : `LAST AUCTION ENDED // "${lastCompleted.item_name}" closed with no bids placed — no winner.`;
+
+      banners.forEach((el) => {
+        el.className = bannerClass;
+        el.textContent = message;
+      });
     }
 
-    // Her 500ms'de bir yerel köprüden güncel ağ ve açık artırma durumunu çek
+    function buildTable(headers) {
+      const table = document.createElement("table");
+      table.className = "data-table";
+      const headerSection = table.createTHead();
+      const headerRow = headerSection.insertRow();
+      headers.forEach((label) => {
+        const th = document.createElement("th");
+        th.textContent = label;
+        headerRow.appendChild(th);
+      });
+      const bodySection = table.createTBody();
+      return { table, bodySection };
+    }
+
+    function renderQueue(queue) {
+      const container = document.getElementById("queueContainer");
+      if (!queue || queue.length === 0) {
+        container.className = "empty-state";
+        container.textContent = "Queue is empty.";
+        return;
+      }
+      container.className = "";
+      const { table, bodySection } = buildTable(["#", "Item", "Starting Bid", "Buyout", "Duration", "Action"]);
+
+      queue.forEach((lot, idx) => {
+        if (idx > 0) {
+          const gapRow = bodySection.insertRow();
+          gapRow.className = "downtime-row";
+          const gapCell = gapRow.insertCell();
+          gapCell.colSpan = 6;
+          gapCell.textContent = "10s Intermission Downtime";
+        }
+        const row = bodySection.insertRow();
+        const values = [
+          String(idx + 1),
+          String(lot.item_name),
+          `${lot.starting_bid} TL`,
+          lot.buyout_bid ? `${lot.buyout_bid} TL` : "None",
+          `${lot.duration_sec} s`
+        ];
+        values.forEach((val) => {
+          const cell = row.insertCell();
+          cell.textContent = val;
+        });
+
+        const actionCell = row.insertCell();
+        const removeBtn = document.createElement("button");
+        removeBtn.className = "danger compact";
+        removeBtn.textContent = "Remove";
+        removeBtn.onclick = () => removeQueuedLot(lot.item_id);
+        actionCell.appendChild(removeBtn);
+      });
+
+      container.replaceChildren(table);
+    }
+
+    function renderHistory(history) {
+      const container = document.getElementById("historyContainer");
+      if (!history || history.length === 0) {
+        container.className = "empty-state";
+        container.textContent = "No completed auctions yet.";
+        return;
+      }
+      container.className = "";
+      const { table, bodySection } = buildTable(["Item", "Winner", "Final Bid", "Outcome"]);
+
+      history.forEach((entry) => {
+        const winner = entry.winner && entry.winner !== "Yok" ? String(entry.winner) : "None";
+        const row = bodySection.insertRow();
+        const values = [
+          String(entry.item_name),
+          winner,
+          `${entry.final_price} TL`,
+          String(entry.reason)
+        ];
+        values.forEach((val) => {
+          const cell = row.insertCell();
+          cell.textContent = val;
+        });
+      });
+
+      container.replaceChildren(table);
+    }
+
     async function pollState() {
       try {
-        const res = await fetch("/api/state");
-        const data = await res.json();
+        const res = await apiFetch("/api/state");
+        const snapshot = await res.json();
 
         const badge = document.getElementById("connBadge");
-        if (!data.started) {
-          badge.textContent = "Bağlı Değil";
-          badge.className = "badge";
-        } else if (data.is_connected) {
-          badge.textContent = `Bağlı (${data.username})`;
-          badge.className = "badge online";
+        if (!snapshot.started) {
+          badge.textContent = "Offline";
+          badge.className = "status-tag";
+        } else if (snapshot.is_connected) {
+          badge.textContent = `Connected // ${snapshot.username}`;
+          badge.className = "status-tag online";
         } else {
-          badge.textContent = "Bağlantı Koptu — Yeniden Bağlanıyor...";
-          badge.className = "badge offline";
+          badge.textContent = "Reconnecting...";
+          badge.className = "status-tag reconnecting";
         }
 
-        const st = data.auction_state || {};
-        if (st.item_name) {
-          document.getElementById("itemName").textContent = `Ürün: ${st.item_name}`;
-          document.getElementById("currentPrice").textContent = `${st.current_price} TL`;
-          document.getElementById("highestBidder").textContent = st.highest_bidder || "Yok";
-          document.getElementById("remainingSec").textContent = `${st.remaining_sec} sn`;
-          lastPrice = Number(st.current_price) || lastPrice;
-        }
+        isAuctioneerSession = Boolean(snapshot.is_auctioneer && snapshot.is_connected);
+        document.getElementById("auctioneerLoginSection").style.display = isAuctioneerSession ? "none" : "block";
+        document.getElementById("auctioneerLoggedInBar").style.display = isAuctioneerSession ? "flex" : "none";
+        document.getElementById("auctioneerLockedNotice").style.display = isAuctioneerSession ? "none" : "flex";
+        document.getElementById("auctioneerWorkspace").style.display = isAuctioneerSession ? "flex" : "none";
 
-        document.getElementById("sessionId").textContent = data.session_id || "-";
-        document.getElementById("rttMs").textContent = `${data.rtt_ms} ms`;
-        document.getElementById("offsetMs").textContent = `${data.offset_ms > 0 ? "+" : ""}${data.offset_ms} ms`;
-        document.getElementById("queueCount").textContent = data.offline_queue_count;
+        const st = snapshot.auction_state || {};
+        const status = st.status || (st.item_name ? "LIVE" : "IDLE");
 
-        const logBox = document.getElementById("logBox");
-        if (data.logs && data.logs.length > 0) {
-          logBox.innerHTML = data.logs.map(line => `<div>${line}</div>`).join("");
-          if (data.logs.length !== lastLogCount) {
-            logBox.scrollTop = logBox.scrollHeight;
-            lastLogCount = data.logs.length;
+        document.getElementById("endAuctionBtn").disabled = status !== "LIVE";
+
+        [document.getElementById("bidderStateBadge"), document.getElementById("aucStateBadge")].forEach((tag) => {
+          tag.textContent = status === "COOLDOWN" ? "10s Break" : status;
+          tag.className = "status-tag" + (status === "LIVE" ? " online" : status === "COOLDOWN" ? " reconnecting" : "");
+        });
+
+        const titleText = st.item_name || "Waiting for server broadcast...";
+        const priceText = status === "LIVE" ? `${st.current_price} TL` : "-- TL";
+        const buyoutText = st.buyout_bid ? `${st.buyout_bid} TL` : "None";
+        const bidderText = st.highest_bidder && st.highest_bidder !== "Yok" ? st.highest_bidder : "None";
+        const timeText = status === "IDLE" ? "-- s" : `${st.remaining_sec} s`;
+
+        const emptyImg = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+        const imgUrl = status === "LIVE" && st.image_url ? st.image_url : "";
+
+        [document.getElementById("itemImage"), document.getElementById("aucItemImage")].forEach((img) => {
+          if (imgUrl) {
+            if (img.dataset.currentUrl !== imgUrl) {
+              img.src = imgUrl;
+              img.dataset.currentUrl = imgUrl;
+            }
+            img.style.display = "block";
+          } else {
+            img.src = emptyImg;
+            img.dataset.currentUrl = "";
+            img.style.display = "none";
           }
-        }
+        });
+
+        // Bidder View
+
+        // Bidder View
+        document.getElementById("itemName").textContent = titleText;
+        document.getElementById("currentPrice").textContent = priceText;
+        document.getElementById("buyoutPrice").textContent = buyoutText;
+        document.getElementById("highestBidder").textContent = bidderText;
+        document.getElementById("remainingSec").textContent = timeText;
+
+        // Auctioneer Read-Only Monitor
+        document.getElementById("aucItemName").textContent = titleText;
+        document.getElementById("aucCurrentPrice").textContent = priceText;
+        document.getElementById("aucBuyoutPrice").textContent = buyoutText;
+        document.getElementById("aucHighestBidder").textContent = bidderText;
+        document.getElementById("aucRemainingSec").textContent = timeText;
+
+        updateLastResultBanners(st.last_completed || (st.history && st.history[0]) || null);
+
+        renderQueue(st.queue || []);
+        renderHistory(st.history || []);
+
+        document.getElementById("sessionId").textContent = snapshot.session_id || "--";
+        document.getElementById("rttMs").textContent = `${snapshot.rtt_ms} ms`;
+        document.getElementById("offsetMs").textContent = `${snapshot.offset_ms > 0 ? "+" : ""}${snapshot.offset_ms} ms`;
+
+        const qCount = snapshot.offline_queue_count || 0;
+        document.getElementById("queueCount").textContent = qCount;
+        document.getElementById("queueCell").className = qCount > 0 ? "strip-cell queued" : "strip-cell";
       } catch (e) {
-        // Köprü kapalıysa sessizce bekle
+        // Bridge unavailable; wait for next poll
       }
     }
 
+    pollState();
     setInterval(pollState, 500);
   </script>
 </body>

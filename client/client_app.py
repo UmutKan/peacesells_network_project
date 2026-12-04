@@ -40,6 +40,7 @@ class AuctionClient:
         self.reader: Optional[asyncio.StreamReader] = None
         self.writer: Optional[asyncio.StreamWriter] = None
         self.is_connected: bool = False
+        self.is_auctioneer: bool = False
         self._running: bool = True
 
         # Saat senkronizasyonu (Clock Sync) ölçümleri
@@ -53,8 +54,12 @@ class AuctionClient:
         # Bağlantı kopukken verilen tekliflerin beklediği çevrimdışı kuyruk
         self.offline_queue: List[dict] = []
 
-        # Teklif gönderip yanıtını (BID_ACK) bekleyen asenkron görevler (tx_id -> Future)
-        self.pending_acks: Dict[str, asyncio.Future] = {}
+        # Sunucudan yanıt bekleyen asenkron görevler
+        self.pending_acks: Dict[str, asyncio.Future] = {}       # tx_id -> Future (BID_ACK)
+        self._auth_futures: Dict[int, asyncio.Future] = {}      # seq_num -> Future (AUCTIONEER_AUTH_ACK)
+        self._create_futures: Dict[int, asyncio.Future] = {}    # seq_num -> Future (CREATE_AUCTION_ACK)
+        self._end_futures: Dict[int, asyncio.Future] = {}       # seq_num -> Future (END_AUCTION_ACK)
+        self._remove_futures: Dict[int, asyncio.Future] = {}    # seq_num -> Future (REMOVE_QUEUED_AUCTION_ACK)
 
         # UDP soketi (keşif ve canlı fiyat yayını dinlemek için)
         self.udp_sock: Optional[socket.socket] = None
@@ -170,6 +175,10 @@ class AuctionClient:
         self.auction_state = ack.payload.get("auction_state", {})
         status = ack.payload.get("status", "OK")
 
+        # Sunucu yeniden başlatıldıysa (NEW_SESSION) eski müzayedeci yetkisini sıfırla
+        if status == "NEW_SESSION":
+            self.is_auctioneer = False
+
         self._log(
             f"[BAĞLANDI] {ack.payload.get('message')} | SessionID: {self.session_id} | Durum: {status}"
         )
@@ -233,14 +242,28 @@ class AuctionClient:
     # ------------------------------------------------------------------
     # 4. ADIM: TEKLİF VERME VE ÇEVRİMDIŞI KUYRUK (BID / OFFLINE QUEUE)
     # ------------------------------------------------------------------
-    async def place_bid(self, amount: float, item_id: int = 1, wait_ack: bool = False) -> Optional[dict]:
+    async def place_bid(
+        self,
+        amount: float,
+        item_id: Optional[int] = None,
+        wait_ack: bool = False,
+    ) -> Optional[dict]:
         """
         Teklif gönderir. Bağlantı kopuksa teklifi yerel kuyruğa alır.
         Her teklife benzersiz tx_id atanır (tekrar gönderimde duplicate engellemesi için).
         """
+        if self.is_auctioneer:
+            raise PermissionError("Auctioneers cannot place bids.")
+
+        resolved_item_id = (
+            int(item_id)
+            if item_id is not None
+            else int(self.auction_state.get("item_id", 1))
+        )
+
         tx_id = str(uuid.uuid4())[:8]  # Kısa ve benzersiz işlem kimliği
         bid_data = {
-            "item_id": item_id,
+            "item_id": resolved_item_id,
             "amount": float(amount),
             "tx_id": tx_id,
             "client_ts": time.time(),  # Kullanıcının fiilen tıkladığı an
@@ -305,6 +328,131 @@ class AuctionClient:
                 break
 
     # ------------------------------------------------------------------
+    # 4B. MÜZAYEDECİ İŞLEMLERİ (AUTH / CREATE / END / REMOVE)
+    # ------------------------------------------------------------------
+    async def authenticate_auctioneer(self, username: str, password: str) -> dict:
+        """Müzayedeci kimlik bilgileriyle sunucudan yetki ister."""
+        if not self.is_connected:
+            raise ConnectionError("Sunucuya bağlı değilsiniz.")
+
+        self.seq_num += 1
+        seq = self.seq_num
+        fut = asyncio.get_running_loop().create_future()
+        self._auth_futures[seq] = fut
+
+        pkt = Packet(
+            msg_type=MsgType.AUCTIONEER_AUTH,
+            session_id=self.session_id,
+            seq_num=seq,
+            payload={"username": username, "password": password},
+        )
+        try:
+            await self._send_tcp(pkt)
+            res = await asyncio.wait_for(fut, timeout=5.0)
+            if res.get("ok"):
+                self.is_auctioneer = True
+                self.username = f"{username} (Auctioneer)"
+                if "auction_state" in res:
+                    self.auction_state = res["auction_state"]
+            return res
+        finally:
+            _ = self._auth_futures.pop(seq, None)
+
+    async def create_auction(
+        self,
+        item_name: str,
+        starting_bid: float,
+        buyout_bid: Optional[float],
+        duration_sec: int,
+        image_url: str = "",
+    ) -> dict:
+        """Müzayedeci yetkisiyle yeni açık artırmayı sunucu kuyruğuna ekler."""
+        if not self.is_connected:
+            raise ConnectionError("Sunucuya bağlı değilsiniz.")
+        if not self.is_auctioneer:
+            raise PermissionError("Auctioneer login required.")
+
+        self.seq_num += 1
+        seq = self.seq_num
+        fut = asyncio.get_running_loop().create_future()
+        self._create_futures[seq] = fut
+
+        pkt = Packet(
+            msg_type=MsgType.CREATE_AUCTION,
+            session_id=self.session_id,
+            seq_num=seq,
+            payload={
+                "item_name": item_name,
+                "starting_bid": starting_bid,
+                "buyout_bid": buyout_bid,
+                "duration_sec": duration_sec,
+                "image_url": str(image_url or "").strip(),
+            },
+        )
+        try:
+            await self._send_tcp(pkt)
+            res = await asyncio.wait_for(fut, timeout=5.0)
+            if res.get("ok") and "auction_state" in res:
+                self.auction_state = res["auction_state"]
+            return res
+        finally:
+            _ = self._create_futures.pop(seq, None)
+
+    async def end_current_auction(self) -> dict:
+        """Müzayedeci yetkisiyle aktif açık artırmayı süresi dolmadan sonlandırır."""
+        if not self.is_connected:
+            raise ConnectionError("Sunucuya bağlı değilsiniz.")
+        if not self.is_auctioneer:
+            raise PermissionError("Auctioneer login required.")
+
+        self.seq_num += 1
+        seq = self.seq_num
+        fut = asyncio.get_running_loop().create_future()
+        self._end_futures[seq] = fut
+
+        pkt = Packet(
+            msg_type=MsgType.END_AUCTION,
+            session_id=self.session_id,
+            seq_num=seq,
+            payload={},
+        )
+        try:
+            await self._send_tcp(pkt)
+            res = await asyncio.wait_for(fut, timeout=5.0)
+            if res.get("ok") and "auction_state" in res:
+                self.auction_state = res["auction_state"]
+            return res
+        finally:
+            _ = self._end_futures.pop(seq, None)
+
+    async def remove_queued_auction(self, item_id: int) -> dict:
+        """Müzayedeci yetkisiyle kuyruktaki bir açık artırmayı siler."""
+        if not self.is_connected:
+            raise ConnectionError("Sunucuya bağlı değilsiniz.")
+        if not self.is_auctioneer:
+            raise PermissionError("Auctioneer login required.")
+
+        self.seq_num += 1
+        seq = self.seq_num
+        fut = asyncio.get_running_loop().create_future()
+        self._remove_futures[seq] = fut
+
+        pkt = Packet(
+            msg_type=MsgType.REMOVE_QUEUED_AUCTION,
+            session_id=self.session_id,
+            seq_num=seq,
+            payload={"item_id": int(item_id)},
+        )
+        try:
+            await self._send_tcp(pkt)
+            res = await asyncio.wait_for(fut, timeout=5.0)
+            if res.get("ok") and "auction_state" in res:
+                self.auction_state = res["auction_state"]
+            return res
+        finally:
+            _ = self._remove_futures.pop(seq, None)
+
+    # ------------------------------------------------------------------
     # 5. ADIM: ARKA PLAN DÖNGÜLERİ (DİNLEME, RECONNECT, HEARTBEAT, UDP)
     # ------------------------------------------------------------------
     async def run_connection_manager(self):
@@ -342,12 +490,42 @@ class AuctionClient:
                     if fut and not fut.done():
                         fut.set_result(res)
 
+                elif packet.msg_type == MsgType.AUCTIONEER_AUTH_ACK:
+                    fut = self._auth_futures.pop(packet.seq_num, None)
+                    if fut and not fut.done():
+                        fut.set_result(packet.payload or {})
+
+                elif packet.msg_type == MsgType.CREATE_AUCTION_ACK:
+                    fut = self._create_futures.pop(packet.seq_num, None)
+                    if fut and not fut.done():
+                        fut.set_result(packet.payload or {})
+
+                elif packet.msg_type == MsgType.END_AUCTION_ACK:
+                    fut = self._end_futures.pop(packet.seq_num, None)
+                    if fut and not fut.done():
+                        fut.set_result(packet.payload or {})
+
+                elif packet.msg_type == MsgType.REMOVE_QUEUED_AUCTION_ACK:
+                    fut = self._remove_futures.pop(packet.seq_num, None)
+                    if fut and not fut.done():
+                        fut.set_result(packet.payload or {})
+
                 elif packet.msg_type == MsgType.HEARTBEAT:
                     pass  # Sunucudan nabız onayı geldi
 
             except (ConnectionResetError, BrokenPipeError, ProtocolError, OSError) as err:
                 self._log(f"[BAĞLANTI KOPTU] {err} -> Otomatik yeniden bağlanma devrede.")
                 self.is_connected = False
+                for pending_map in (
+                    self._auth_futures,
+                    self._create_futures,
+                    self._end_futures,
+                    self._remove_futures,
+                ):
+                    for fut in list(pending_map.values()):
+                        if not fut.done():
+                            fut.set_exception(ConnectionError("Bağlantı koptu."))
+                    pending_map.clear()
                 if self.writer:
                     self.writer.close()
                     self.writer = None
@@ -380,7 +558,7 @@ class AuctionClient:
                     self.is_connected = False
 
     async def run_udp_listener(self):
-        """"Sunucunun her 1 saniyede bir yayınladığı PRICE_TICK paketlerini dinler."""
+        """Sunucunun her 1 saniyede bir yayınladığı PRICE_TICK paketlerini dinler."""
         loop = asyncio.get_running_loop()
         while self._running:
             if not self.udp_sock or not self.is_connected:
@@ -393,12 +571,16 @@ class AuctionClient:
                 pkt = Packet.decode(data)
                 if pkt.msg_type == MsgType.PRICE_TICK:
                     old_price = self.auction_state.get("current_price")
+                    old_item = self.auction_state.get("item_name")
                     self.auction_state = pkt.payload or {}
                     new_price = self.auction_state.get("current_price")
-                    # Ekranı saniyede bir boğmamak için sadece fiyat değiştiğinde yazdır
-                    if old_price is not None and new_price != old_price:
+                    new_item = self.auction_state.get("item_name")
+                    # Ekranı saniyede bir boğmamak için sadece ürün veya fiyat değiştiğinde yazdır
+                    if (old_item is not None and new_item != old_item) or (
+                        old_price is not None and new_price != old_price
+                    ):
                         self._log(
-                            f"[CANLI FİYAT] Yeni Fiyat: {new_price} TL | "
+                            f"[CANLI DURUM] {new_item} | Fiyat: {new_price} TL | "
                             f"Lider: {self.auction_state.get('highest_bidder')} | "
                             f"Kalan: {self.auction_state.get('remaining_sec')}s"
                         )
@@ -439,12 +621,15 @@ async def interactive_cli(client: AuctionClient):
                 await client.place_bid(amount)
             except ValueError:
                 print("[UYARI] Geçerli bir sayı girin. Örnek: bid 150")
+            except PermissionError as err:
+                print(f"[UYARI] {err}")
 
         elif cmd == "status":
             st = client.auction_state
             print(
                 f"[DURUM] Bağlı: {client.is_connected} | SessionID: {client.session_id} | "
                 f"Ping: {client.rtt * 1000:.1f}ms | Kuyruk: {len(client.offline_queue)} | "
+                f"Ürün: {st.get('item_name', '?')} | "
                 f"Fiyat: {st.get('current_price', '?')} TL (Lider: {st.get('highest_bidder', '?')}) | "
                 f"Kalan: {st.get('remaining_sec', '?')}s"
             )

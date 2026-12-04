@@ -1,3 +1,9 @@
 .venv/
 __pycache__/
 certs/*.pem
+*.py[cod]
+.idea/
+client/web/uploads/*
+!client/web/uploads/.gitkeep
+tests/results/*
+!tests/results/.gitkeep
